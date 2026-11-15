@@ -601,6 +601,8 @@ function leerImporte(v) {
 
 function entrada() {
   let p = typeof args !== "undefined" ? args.shortcutParameter : null;
+  // reabierta desde el aviso «Toca para anotar»: los datos de la compra vienen en el enlace
+  if (!p && typeof args !== "undefined" && args.queryParameters && args.queryParameters.d) p = args.queryParameters.d;
   if (typeof p === "string") { try { p = JSON.parse(p); } catch (e) { p = null; } }
   if (!p || typeof p !== "object") return null;
   const imp = leerImporte(p.monto ?? p.amount);
@@ -658,8 +660,21 @@ async function main() {
     return true;
   };
   // la hoja se carga "como si fuera" P&G GG, así puede anotar directo con la llave de este teléfono
-  await wv.loadHTML(hoja(datos, prefs, entrada(), Keychain.get(CLAVE), guardado), BASE);
-  await wv.present(false);
+  const ent = entrada();
+  // Desde una automatización que no abre la app, o si choca con otra (el SMS del banco llega al mismo tiempo),
+  // iOS no deja mostrar la hoja: en vez del error, un aviso que la abre con un toque y con los mismos datos.
+  if (!config.runsInApp) { await abrirLuego(ent); return; }
+  await wv.loadHTML(hoja(datos, prefs, ent, Keychain.get(CLAVE), guardado), BASE);
+  try { await wv.present(false); } catch (e) { await abrirLuego(ent); }
+}
+
+async function abrirLuego(ent) {
+  const n = new Notification();
+  const valor = ent ? (ent.moneda && ent.moneda !== "COP" ? ent.moneda + " " : "$") + Math.round(ent.monto).toLocaleString("de-DE") : "";
+  n.title = ent ? "Anotar " + valor + (ent.comercio ? " · " + ent.comercio : "") : "Anotar gasto";
+  n.body = "Toca aquí para abrir la hoja y anotarlo.";
+  n.openURL = "scriptable:///run/" + encodeURIComponent(Script.name()) + (ent ? "?d=" + encodeURIComponent(JSON.stringify(ent)) : "");
+  await n.schedule();
 }
 
 if (typeof Script !== "undefined") {
