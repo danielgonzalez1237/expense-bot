@@ -611,7 +611,28 @@ function entrada() {
 }
 
 // ---------- correr ----------
+const AVISO = "anotar-gasto-reabrir";
+function enlace(ent) {
+  return "scriptable:///run/" + encodeURIComponent(Script.name()) + "?app=1" + (ent ? "&d=" + encodeURIComponent(JSON.stringify(ent)) : "");
+}
+
 async function main() {
+  // Abierta desde un atajo (el botón de la pantalla bloqueada o el pago con Apple Pay), iOS a veces deja la hoja
+  // congelada mientras el iPhone se desbloquea. Por eso se vuelve a abrir sola por enlace, ya fuera del atajo
+  // (el atajo termina al instante). Si eso no pasara, a los 6 segundos llega «Toca para anotar» con los mismos datos.
+  const q = (typeof args !== "undefined" && args.queryParameters) || {};
+  // sin abrir la app (o en segundo plano) no se puede mostrar la hoja: aviso para abrirla con un toque
+  if (!config.runsInApp) { await abrirLuego(entrada()); return; }
+  if (!q.app) {
+    const ent = entrada();
+    const n = aviso(ent);
+    n.identifier = AVISO;
+    n.setTriggerDate(new Date(Date.now() + 6000));
+    await n.schedule();
+    Safari.open(enlace(ent));
+    return;
+  }
+  if (q.app) { try { await Notification.removePending([AVISO]); } catch (e) { /* no importa */ } }
   const fm = FileManager.local();
   const PREF = fm.joinPath(fm.documentsDirectory(), "anotar-gasto.json");   // solo la última moneda, sin secretos
   let prefs = {};
@@ -663,19 +684,20 @@ async function main() {
   const ent = entrada();
   // Desde una automatización que no abre la app, o si choca con otra (el SMS del banco llega al mismo tiempo),
   // iOS no deja mostrar la hoja: en vez del error, un aviso que la abre con un toque y con los mismos datos.
-  if (!config.runsInApp) { await abrirLuego(ent); return; }
   await wv.loadHTML(hoja(datos, prefs, ent, Keychain.get(CLAVE), guardado), BASE);
   try { await wv.present(false); } catch (e) { await abrirLuego(ent); }
 }
 
-async function abrirLuego(ent) {
+function aviso(ent) {
   const n = new Notification();
   const valor = ent ? (ent.moneda && ent.moneda !== "COP" ? ent.moneda + " " : "$") + Math.round(ent.monto).toLocaleString("de-DE") : "";
   n.title = ent ? "Anotar " + valor + (ent.comercio ? " · " + ent.comercio : "") : "Anotar gasto";
   n.body = "Toca aquí para abrir la hoja y anotarlo.";
-  n.openURL = "scriptable:///run/" + encodeURIComponent(Script.name()) + (ent ? "?d=" + encodeURIComponent(JSON.stringify(ent)) : "");
-  await n.schedule();
+  n.openURL = enlace(ent);
+  return n;
 }
+
+async function abrirLuego(ent) { await aviso(ent).schedule(); }
 
 if (typeof Script !== "undefined") {
   await main();
