@@ -623,8 +623,11 @@ async function main() {
   // congelada mientras el iPhone se desbloquea. Por eso se vuelve a abrir sola por enlace, ya fuera del atajo
   // (el atajo termina al instante). Si eso no pasara, a los 6 segundos llega «Toca para anotar» con los mismos datos.
   const q = (typeof args !== "undefined" && args.queryParameters) || {};
-  // sin abrir la app (o en segundo plano) no se puede mostrar la hoja: aviso para abrirla con un toque
-  if (!config.runsInApp) { await abrirLuego(entrada()); return; }
+  // Con datos de un atajo (pago con Apple Pay, acción «Run Script») o sin abrir la app: solo el aviso «Toca para anotar»
+  // con los datos, y el atajo termina al instante. Al tocar el aviso se abre la hoja ya llena (q.app).
+  // No se intenta abrir nada desde el atajo: iOS lo bloquea con el iPhone bloqueado y cancela la acción.
+  const deAtajo = typeof args !== "undefined" && (args.shortcutParameter != null || (args.plainTexts && args.plainTexts.length > 0));
+  if (!q.app && (deAtajo || !config.runsInApp)) { await abrirLuego(entrada()); return; }
   if (!q.app) {
     const ent = entrada();
     const n = aviso(ent);
