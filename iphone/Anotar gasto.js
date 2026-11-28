@@ -603,6 +603,8 @@ function entrada() {
   let p = typeof args !== "undefined" ? args.shortcutParameter : null;
   // reabierta desde el aviso «Toca para anotar»: los datos de la compra vienen en el enlace
   if (!p && typeof args !== "undefined" && args.queryParameters && args.queryParameters.d) p = args.queryParameters.d;
+  // la acción nueva «Run Script» de Atajos puede entregar el diccionario del pago como texto
+  if (!p && typeof args !== "undefined" && args.plainTexts && args.plainTexts.length) p = String(args.plainTexts[0]);
   if (typeof p === "string") { try { p = JSON.parse(p); } catch (e) { p = null; } }
   if (!p || typeof p !== "object") return null;
   const imp = leerImporte(p.monto ?? p.amount);
