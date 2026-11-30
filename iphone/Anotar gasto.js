@@ -632,8 +632,11 @@ async function main() {
   // con los datos, y el atajo termina al instante. Al tocar el aviso se abre la hoja ya llena (q.app).
   // No se intenta abrir nada desde el atajo: iOS lo bloquea con el iPhone bloqueado y cancela la acción.
   const deAtajo = typeof args !== "undefined" && (args.shortcutParameter != null || (args.plainTexts && args.plainTexts.length > 0));
-  if (!q.app && (deAtajo || !config.runsInApp)) { await abrirLuego(entrada()); return; }
-  if (!q.app) {
+  // Pago con Apple Pay y el atajo con «Open When Run» (Scriptable al frente): la hoja se abre de una vez, como antes.
+  // Si iOS no la deja mostrar (en llamada, bloqueado…), cae al aviso «Anotar $X · Comercio».
+  const directo = !q.app && deAtajo && config.runsInApp;
+  if (!q.app && !directo && (deAtajo || !config.runsInApp)) { await abrirLuego(entrada()); return; }
+  if (!q.app && !directo) {
     const ent = entrada();
     const n = aviso(ent);
     n.identifier = AVISO;
@@ -680,18 +683,21 @@ async function main() {
     datos = j; guardar(j);
   }
 
+  const ent = entrada();
+  const ID = ent ? "pago-" + Math.round(ent.monto) : null;   // el aviso «Anotar $X» de esta compra (SMS o Apple Pay)
   const wv = new WebView();
   // cuando la hoja anota bien, avisa con un enlace propio: se guarda la última moneda y no se navega a ningún lado
   wv.shouldAllowRequest = (req) => {
     const u = (req && req.url) || "";
     if (u.startsWith("anotar-hecho://")) {
       try { fm.writeString(PREF, JSON.stringify({ moneda: JSON.parse(decodeURIComponent(u.slice(15))).moneda })); } catch (e) { /* no importa */ }
+      // ya quedó anotada: fuera el aviso de esta compra (p. ej. el del SMS que llegó con la hoja abierta)
+      if (ID) { try { Notification.removeDelivered([ID]); Notification.removePending([ID]); } catch (e) { /* no importa */ } }
       return false;
     }
     return true;
   };
   // la hoja se carga "como si fuera" P&G GG, así puede anotar directo con la llave de este teléfono
-  const ent = entrada();
   // Desde una automatización que no abre la app, o si choca con otra (el SMS del banco llega al mismo tiempo),
   // iOS no deja mostrar la hoja: en vez del error, un aviso que la abre con un toque y con los mismos datos.
   await wv.loadHTML(hoja(datos, prefs, ent, Keychain.get(CLAVE), guardado), BASE);
