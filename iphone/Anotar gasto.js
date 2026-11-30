@@ -463,7 +463,12 @@ if (previo && previo.monto) {
     // primero los métodos de quien anota, luego los que llevan su nombre, luego todos
     const t = String(previo.tarjeta).toLowerCase(), yo = String(d.persona || "").toLowerCase();
     const orden = [...new Set(mets.concat(d.metodos.filter(x => yo && x.toLowerCase().includes(yo)), d.metodos))].filter(x => x !== "Sin especificar");
-    const m = orden.find(x => x.toLowerCase().includes(t) || t.includes(x.toLowerCase().replace(/^\\S+\\s/, "")));
+    let m = orden.find(x => x.toLowerCase().includes(t) || t.includes(x.toLowerCase().replace(/^\\S+\\s/, "")));
+    if (!m) {   // nombres de Wallet («Visa Signature LATAM Pass», «SKYWARDS VISA INFINITE CREDIT»…) → método del bot
+      const ALIAS = [["latam", "visa latam"], ["skywards", "enbd"], ["wio", "wio"], ["falabella", "falabella"], ["cmr", "falabella"], ["rappi", "rappicard"]];
+      const a = ALIAS.find(([k]) => t.includes(k));
+      if (a) m = orden.find(x => x.toLowerCase().includes(a[1]));
+    }
     if (m) est.met = m;
   }
   if (previo.categoria) { const c = d.categorias.find(x => x.key === previo.categoria); if (c) elegirCat(c); }

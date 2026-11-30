@@ -5626,6 +5626,17 @@ def make_api_app() -> FastAPI:
         r = quick_expense(q, request)
         info = (bot.BUDGET or {}).get(cat) or {}
         print(f"[equipos] {eq['persona']} anotó desde «{eq['nombre']}» #{r.get('id')}")
+        try:   # si era la compra de un SMS «por anotar», se une ya (no espera a que se abra la bandeja)
+            import sms_banco
+            c2 = sqlite3.connect(bot.DB_PATH)
+            try:
+                unidos = sms_banco.reconciliar(c2)
+            finally:
+                c2.close()
+            if unidos:
+                print(f"[sms] {eq['persona']} · unido al anotar ({unidos})")
+        except Exception as e:
+            print(f"[sms] reconciliar al anotar falló: {e}")
         return {**r, "categoria_label": info.get("label") or cat, "icon": info.get("icon") or "📦",
                 "resumen": _resumen_mes(r["fecha"][:7])}
 

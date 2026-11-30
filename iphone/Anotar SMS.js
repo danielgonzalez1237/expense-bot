@@ -21,6 +21,21 @@ async function avisar(titulo, cuerpo, abrir) {
   await n.schedule();
 }
 
+// Compra por anotar: un solo aviso «Anotar $X · Comercio» que abre la hoja ya llena, con la tarjeta del bot.
+// Usa el mismo identificador que «Aviso Apple Pay» (pago-<valor>), así si la compra fue con Apple Pay
+// queda UN aviso, no dos. Al anotar en la hoja, el «por anotar» del bot se cierra solo.
+async function avisoHoja(j) {
+  const monto = Number(j.monto), moneda = String(j.moneda || "COP").toUpperCase();
+  const valor = (moneda !== "COP" ? moneda + " " : "$") + Math.round(monto).toLocaleString("de-DE");
+  const ent = { monto, moneda, comercio: String(j.comercio || ""), tarjeta: String(j.metodo_pago || "") };
+  const n = new Notification();
+  n.identifier = "pago-" + Math.round(monto);
+  n.title = "Anotar " + valor + (ent.comercio ? " · " + ent.comercio : "");
+  n.body = "Toca aquí para abrir la hoja y anotarlo.";
+  n.openURL = "scriptable:///run/" + encodeURIComponent("Anotar gasto") + "?app=1&d=" + encodeURIComponent(JSON.stringify(ent));
+  await n.schedule();
+}
+
 async function main() {
   let texto = "";
   if (typeof args !== "undefined") {
@@ -73,7 +88,8 @@ async function main() {
       Script.setShortcutOutput("llave inválida");
       return;
     }
-    if (j && j.estado === "pendiente") await avisar("📩 " + j.titulo, j.mensaje, true);
+    if (j && j.estado === "pendiente" && j.monto > 0) await avisoHoja(j);
+    else if (j && j.estado === "pendiente") await avisar("📩 " + j.titulo, j.mensaje, true);
     else if (j && j.estado === "fijo") await avisar("📩 " + j.titulo, j.mensaje, true);
     // «unido», «repetido» y «no_entendido»: nada que hacer, sin avisos
     Script.setShortcutOutput(j && j.mensaje ? j.mensaje : "listo");

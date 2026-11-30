@@ -229,7 +229,9 @@ def recibir(conn, bot, texto, persona):
     conn.execute("INSERT INTO sms_banco (huella, texto, persona, monto, moneda, ultimos, tarjeta_id, metodo_pago, comercio, fecha, hora, "
                  "estado, recibido_at) VALUES (?,?,?,?,?,?,?,?,?,?,?, 'pendiente', ?)", base + (_ahora_utc(),))
     conn.commit()
-    return {"estado": "pendiente", "titulo": "Por anotar", "mensaje": f"{s['comercio']} {valor}: quedó en «Del banco · por anotar»."}
+    # monto/comercio/metodo_pago: el iPhone arma con esto el aviso «Anotar $X · Comercio» que abre la hoja ya llena
+    return {"estado": "pendiente", "titulo": "Por anotar", "mensaje": f"{s['comercio']} {valor}: quedó en «Del banco · por anotar».",
+            "monto": s["monto"], "moneda": s["moneda"], "comercio": s["comercio"], "metodo_pago": metodo}
 
 
 def reconciliar(conn):

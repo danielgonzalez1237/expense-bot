@@ -38,12 +38,25 @@ function entrada() {
   return imp.monto > 0 ? { monto: imp.monto, moneda, comercio: String(p.comercio || p.merchant || ""), tarjeta: String(p.tarjeta || p.card || "") } : null;
 }
 
-const ent = entrada();
-const n = new Notification();
-const valor = ent ? (ent.moneda && ent.moneda !== "COP" ? ent.moneda + " " : "$") + Math.round(ent.monto).toLocaleString("de-DE") : "";
-n.title = ent ? "Anotar " + valor + (ent.comercio ? " · " + ent.comercio : "") : "Anotar gasto";
-n.body = "Toca aquí para abrir la hoja y anotarlo.";
-n.openURL = "scriptable:///run/" + encodeURIComponent("Anotar gasto") + "?app=1" + (ent ? "&d=" + encodeURIComponent(JSON.stringify(ent)) : "");
-await n.schedule();
-Script.setShortcutOutput(ent ? "aviso " + valor : "aviso sin datos");
+async function main() {
+  const ent = entrada();
+  // Mismo identificador que el aviso del SMS del banco (pago-<valor>): una compra = un aviso.
+  // Si el SMS ya avisó esta compra (trae la tarjeta exacta del bot), no se repite.
+  const ID = ent ? "pago-" + Math.round(ent.monto) : null;
+  if (ID) {
+    let ya = false;
+    try { ya = (await Notification.allDelivered()).some(x => x.identifier === ID); } catch (e) { ya = false; }
+    if (ya) { Script.setShortcutOutput("ya avisada por el SMS"); return; }
+  }
+  const n = new Notification();
+  if (ID) n.identifier = ID;
+  const valor = ent ? (ent.moneda && ent.moneda !== "COP" ? ent.moneda + " " : "$") + Math.round(ent.monto).toLocaleString("de-DE") : "";
+  n.title = ent ? "Anotar " + valor + (ent.comercio ? " · " + ent.comercio : "") : "Anotar gasto";
+  n.body = "Toca aquí para abrir la hoja y anotarlo.";
+  n.openURL = "scriptable:///run/" + encodeURIComponent("Anotar gasto") + "?app=1" + (ent ? "&d=" + encodeURIComponent(JSON.stringify(ent)) : "");
+  await n.schedule();
+  Script.setShortcutOutput(ent ? "aviso " + valor : "aviso sin datos");
+}
+
+await main();
 Script.complete();
