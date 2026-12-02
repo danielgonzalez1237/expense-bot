@@ -139,6 +139,23 @@ def _gasto_igual(conn, s, metodos):
     return sorted(cands)[0][2] if cands else None
 
 
+def _se_llama(f, com):
+    """¿El comercio del SMS se llama como el fijo? (palabras del nombre; Apple cobra iCloud/Apple TV como APPLE.COM/BILL)."""
+    lab = _norm(f.get("label"))
+    toks = set(com.split())
+    if any((len(w) >= 4 and w in com) or (len(w) == 3 and w in toks) for w in lab.split()):
+        return True
+    return "apple" in com and ("apple" in _norm(f.get("categoria")) or "icloud" in lab or "apple" in lab)
+
+
+def _dias_entre(dia_cobro, dia):
+    """Días entre el día de cobro y el del SMS, contando el cambio de mes (30 y 1 están a 1 día). None si no hay día."""
+    if not dia_cobro:
+        return None
+    d = abs(int(dia_cobro) - dia)
+    return min(d, 30 - d) if d <= 30 else d
+
+
 def _fijo_igual(conn, bot, s, tid):
     """Desde diciembre: un fijo de esa tarjeta, por confirmar en ese mes, de valor parecido (±15 %)."""
     import tarjetas
@@ -155,11 +172,22 @@ def _fijo_igual(conn, bot, s, tid):
         ref = float((f["monto_usd"] if s["moneda"] == "USD" else f["monto_cop"]) or 0)
         if s["moneda"] != (f["currency"] or "COP"):
             ref = float(f["en_dolares"] or 0) if s["moneda"] == "USD" else float(f["en_pesos"] or 0)
-        if ref > 0 and abs(ref - s["monto"]) <= 0.15 * ref:
+        if ref <= 0:
+            continue
+        # Solo el valor no basta: un pedido de Rappi de $55.550 no es Wispr Flow (US$15) aunque valga lo mismo.
+        # · se llama como el comercio (Netflix, Spotify, APPLE.COM/BILL → iCloud): valor ±15 % y a ≤7 días del día de cobro;
+        # · no se llama igual: a ≤3 días del día de cobro y el mismo valor (fijo en pesos: ±0,5 %; en dólares, que mueve la TRM: ±3 %);
+        #   si el fijo no tiene día, no se une.
+        nombre = _se_llama(f, com)
+        dd = _dias_entre(f["dia_cobro"], dia)
+        if nombre:
+            ok = abs(ref - s["monto"]) <= 0.15 * ref and (dd is None or dd <= 7)
+        else:
+            tol = 0.03 if (f["currency"] or "COP") != s["moneda"] else 0.005
+            ok = abs(ref - s["monto"]) <= tol * ref and dd is not None and dd <= 3
+        if ok:
             # dos fijos del mismo valor (Netflix e iCloud, $44.900): primero el que se llama como el comercio, luego el día de cobro
-            palabras = [w for w in _norm(f["label"]).split() if len(w) >= 4]
-            nombre = 0 if any(w in com for w in palabras) else 1
-            clave = (nombre, abs((f["dia_cobro"] or dia) - dia), abs(ref - s["monto"]))
+            clave = (0 if nombre else 1, dd if dd is not None else 31, abs(ref - s["monto"]))
             if mejor is None or clave < mejor[0]:
                 mejor = (clave, f["id"])
     return (mejor[1], periodo) if mejor else None
