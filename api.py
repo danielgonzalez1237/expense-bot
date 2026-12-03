@@ -5619,6 +5619,24 @@ def make_api_app() -> FastAPI:
             if f > hoy or (hoy - f).days > 90:
                 raise HTTPException(400, "La fecha debe ser de hoy o de los últimos 90 días")
             fecha = f.isoformat()
+        try:   # el aviso «Anotar $X» de una compra que ya se anotó en el tablero, tocado otra vez → no se repite
+            import sms_banco
+            c1 = sqlite3.connect(bot.DB_PATH)
+            try:
+                previo = sms_banco.ya_anotado(c1, eq["persona"], body.monto, body.moneda or "COP", body.nota,
+                                              fecha or datetime.now(bot.COL_TZ).date().isoformat())
+                fila = c1.execute("SELECT id, fecha, categoria FROM expenses WHERE id = ?", (previo,)).fetchone() if previo else None
+            finally:
+                c1.close()
+        except Exception as e:
+            print(f"[equipos] revisar repetido falló: {e}")
+            fila = None
+        if fila:
+            info = (bot.BUDGET or {}).get(fila[2]) or {}
+            print(f"[equipos] {eq['persona']} desde «{eq['nombre']}»: ya estaba anotado #{fila[0]}, no se repite")
+            return {"ok": True, "id": fila[0], "fecha": fila[1], "ya_estaba": True,
+                    "categoria_label": info.get("label") or fila[2], "icon": info.get("icon") or "📦",
+                    "resumen": _resumen_mes(fila[1][:7])}
         q = QuickExpense(monto=body.monto, moneda=body.moneda or "COP", categoria=cat,
                          nota=(body.nota or "").strip()[:200],
                          metodo_pago=((body.metodo_pago or "").strip() or "Sin especificar")[:80],

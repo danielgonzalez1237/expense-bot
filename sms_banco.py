@@ -262,6 +262,34 @@ def recibir(conn, bot, texto, persona):
             "monto": s["monto"], "moneda": s["moneda"], "comercio": s["comercio"], "metodo_pago": metodo}
 
 
+def ya_anotado(conn, persona, monto, moneda, nota, fecha):
+    """¿Este gasto del iPhone es una compra del banco que ya quedó anotada? Devuelve el id del gasto o None.
+    Pasa cuando el aviso «Anotar $X · Comercio» sigue en el iPhone después de anotar esa compra en el tablero
+    (Resumen › Pendientes) y se toca otra vez: la hoja llega con la nota igual al comercio del SMS.
+    Solo se frena si el comercio es el mismo del SMS, el valor es exacto, ±3 días, y no hay otro SMS de esa compra
+    esperando (si lo hay, es una compra nueva del mismo valor y se anota normal)."""
+    com = _norm(nota)
+    if len(com) < 3 or not monto or not fecha:
+        return None
+    try:
+        filas = conn.execute(
+            "SELECT s.estado, s.expense_id, s.comercio, s.fecha FROM sms_banco s WHERE s.persona = ? AND ABS(s.monto - ?) < 0.5 "
+            "AND COALESCE(s.moneda, 'COP') = ? AND s.estado IN ('anotado', 'unido', 'pendiente')",
+            (persona, float(monto), (moneda or "COP").upper())).fetchall()
+    except sqlite3.OperationalError:
+        return None
+    f0 = datetime.strptime(fecha[:10], "%Y-%m-%d")
+    hecho = None
+    for est, eid, comercio, f in filas:
+        if _norm(comercio) != com or not f or abs((datetime.strptime(f[:10], "%Y-%m-%d") - f0).days) > 3:
+            continue
+        if est == "pendiente":
+            return None
+        if eid and conn.execute("SELECT 1 FROM expenses WHERE id = ?", (eid,)).fetchone():
+            hecho = eid
+    return hecho
+
+
 def reconciliar(conn):
     """Los SMS pendientes que ya tienen su gasto (anotado después, por Apple Pay, el tablero o Telegram) se unen solos."""
     preparar(conn)

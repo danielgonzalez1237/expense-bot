@@ -526,7 +526,8 @@ $("anotar").onclick = () => {
 };
 function listo(r, datos, c) {
   $("lMonto").textContent = fmt(datos.monto, datos.moneda);
-  $("lDet").textContent = (c ? c.icon + " " + c.label : (r.icon || "") + " " + (r.categoria_label || "")) + " · " + datos.nota;
+  $("lDet").textContent = (r.ya_estaba ? "✓ Ya estaba anotado, no se repitió · " : "") +
+    (c && !r.ya_estaba ? c.icon + " " + c.label : (r.icon || "") + " " + (r.categoria_label || "")) + " · " + datos.nota;
   $("lFecha").textContent = datos.metodo_pago + " · " + (datos.fecha === d.hoy ? "hoy" : fechaLarga(datos.fecha)) + " · a nombre de " + d.persona;
   if (r.resumen) { pintarPresu("l", r.resumen, 0, ""); if (r.resumen.mes === resumen.mes) resumen = r.resumen; }
   else $("lP").classList.add("oculto");
